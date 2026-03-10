@@ -1,0 +1,6 @@
+flask
+flask-sqlalchemy
+psutil
+asyncio
+aiofiles
+sqlite3

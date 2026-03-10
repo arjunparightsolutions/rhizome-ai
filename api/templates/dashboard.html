@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RHIZOME PRO V2 | Deep Bio-System</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;600&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --neon-green: #00ffaa;
+            --neon-pink: #ff00ff;
+            --neon-blue: #00d4ff;
+            --bg-dark: #000000;
+            --panel-bg: rgba(0, 0, 0, 0.95);
+            --border-glow: rgba(0, 255, 170, 0.4);
+            --text-live: #ffffff;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-live);
+            margin: 0;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* CRT / Scanline Effect */
+        body::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            z-index: 500;
+            background-size: 100% 3px, 2px 100%;
+            pointer-events: none;
+            opacity: 0.6;
+        }
+
+        #viz {
+            width: 100vw;
+            height: 100vh;
+            cursor: move;
+            background: radial-gradient(circle at center, #0a0a0a 0%, #000 100%);
+        }
+
+        /* Sidebar Design - Industrial Neon */
+        .sidebar {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            width: 320px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-glow);
+            border-radius: 2px;
+            padding: 30px;
+            backdrop-filter: blur(25px);
+            box-shadow: 0 0 60px rgba(0, 0, 0, 1), inset 0 0 20px rgba(0, 255, 170, 0.05);
+            z-index: 1000;
+            border-left: 6px solid var(--neon-green);
+        }
+
+        .sidebar h1 {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.1rem;
+            margin: 0 0 30px 0;
+            letter-spacing: 5px;
+            text-transform: uppercase;
+            color: var(--neon-green);
+            text-shadow: 0 0 20px var(--neon-green);
+        }
+
+        .stat-group {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            padding-top: 20px;
+            margin-top: 20px;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 18px;
+            font-size: 0.8rem;
+            letter-spacing: 2px;
+        }
+
+        .stat-label {
+            color: rgba(255, 255, 255, 0.4);
+            text-transform: uppercase;
+        }
+
+        .stat-value {
+            color: #ffffff;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
+        }
+
+        .stat-value.status-glow {
+            color: var(--neon-green);
+            text-shadow: 0 0 15px var(--neon-green);
+        }
+
+        .energy-bar-bg {
+            height: 3px;
+            background: rgba(255, 255, 255, 0.05);
+            margin-top: 8px;
+            position: relative;
+        }
+
+        #energy-fill {
+            height: 100%;
+            background: var(--neon-green);
+            box-shadow: 0 0 20px var(--neon-green);
+            transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        /* Logs - Terminal Display */
+        #logs {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 380px;
+            max-height: 220px;
+            overflow: hidden;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10.5px;
+            background: var(--panel-bg);
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-right: 5px solid var(--neon-blue);
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+        }
+
+        .log-entry {
+            margin-bottom: 8px;
+            color: rgba(255, 255, 255, 0.3);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.01);
+            padding-bottom: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .log-entry:first-child {
+            color: var(--neon-blue);
+            text-shadow: 0 0 8px var(--neon-blue);
+            font-weight: bold;
+        }
+
+        /* SVG Element Styles */
+        .nucleus-core {
+            fill: var(--neon-green);
+            filter: url(#nucleus-glow);
+            stroke: #fff;
+            stroke-width: 1px;
+        }
+
+        .node-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            fill: #ffffff;
+            font-weight: bold;
+            pointer-events: none;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            text-shadow: 0 0 10px #000, 0 0 5px #000;
+        }
+
+        .link {
+            stroke: var(--neon-green);
+            stroke-opacity: 0.1;
+            stroke-width: 1.5px;
+        }
+
+        .controls-tip {
+            position: absolute;
+            bottom: 35px;
+            left: 35px;
+            font-size: 9px;
+            color: rgba(255, 255, 255, 0.2);
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            z-index: 1000;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="viz"></div>
+
+    <div class="sidebar">
+        <h1>DEEP BIO-SYSTEM V2.2</h1>
+
+        <div class="stat-group">
+            <div class="stat-row">
+                <span class="stat-label">Active Sequence</span>
+                <span id="node-count" class="stat-value">1</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">ATP Reservoir</span>
+                <span id="energy-val" class="stat-value">0.0000</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Neural Delay</span>
+                <span id="latency-val" class="stat-value">1.0x</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Biological State</span>
+                <span id="status" class="stat-value status-glow">OPTIMAL</span>
+            </div>
+            <div class="energy-bar-bg">
+                <div id="energy-fill"></div>
+            </div>
+        </div>
+
+        <div class="stat-group">
+            <div class="stat-row">
+                <span class="stat-label">Current Strategy</span>
+                <span id="task-val" class="stat-value" style="color: var(--neon-blue);">MONITORING</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="logs"></div>
+    <div class="controls-tip">Navigation: Scroll to Zoom | Drag to Pan | Interactive Nodes</div>
+
+    <script>
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+
+        const svg = d3.select("#viz").append("svg")
+            .attr("width", width)
+            .attr("height", height)
+            .call(d3.zoom().scaleExtent([0.05, 15]).on("zoom", (event) => {
+                container.attr("transform", event.transform);
+            }));
+
+        const container = svg.append("g");
+
+        const defs = svg.append("defs");
+        const glowFilter = defs.append("filter")
+            .attr("id", "nucleus-glow")
+            .attr("x", "-150%")
+            .attr("y", "-150%")
+            .attr("width", "400%")
+            .attr("height", "400%");
+
+        glowFilter.append("feGaussianBlur")
+            .attr("stdDeviation", "8")
+            .attr("result", "blur");
+
+        const feMerge = glowFilter.append("feMerge");
+        feMerge.append("feMergeNode").attr("in", "blur");
+        feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+
+        const simulation = d3.forceSimulation()
+            .force("link", d3.forceLink().id(d => d.id).distance(180).strength(0.3))
+            .force("charge", d3.forceManyBody().strength(-600))
+            .force("center", d3.forceCenter(width / 2 + 100, height / 2))
+            .force("collision", d3.forceCollide().radius(d => d.size + 30))
+            .force("x", d3.forceX(width / 2 + 100).strength(0.08))
+            .force("y", d3.forceY(height / 2).strength(0.08));
+
+        const linkGroup = container.append("g").attr("class", "links");
+        const nodeGroup = container.append("g").attr("class", "nodes");
+
+        let nodes = [];
+        let links = [];
+
+        async function updateData() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+
+                document.getElementById('energy-val').innerText = (data.energy / 100).toFixed(6);
+                document.getElementById('node-count').innerText = data.nodes.length;
+                document.getElementById('status').innerText = data.status.toUpperCase();
+                document.getElementById('latency-val').innerText = data.latency?.toFixed(1) + 'x';
+                document.getElementById('energy-fill').style.width = Math.min(100, data.energy) + '%';
+
+                let taskText = data.status.toUpperCase();
+                if (taskText === 'MOVE') taskText = 'EXPLORING HOST';
+                if (taskText === 'EAT') taskText = 'CONSUMING DATA';
+                if (taskText === 'SPORE') taskText = 'REPLICATING';
+                document.getElementById('task-val').innerText = taskText;
+
+                const logsDiv = document.getElementById('logs');
+                logsDiv.innerHTML = data.history.map(h => `<div class="log-entry">${h}</div>`).join('');
+
+                syncLocalData(data.nodes, data.links);
+            } catch (e) { console.error(e); }
+        }
+
+        function syncLocalData(remoteNodes, remoteLinks) {
+            const nodeMap = new Map(nodes.map(n => [n.id, n]));
+            nodes = remoteNodes.map(rn => {
+                const existing = nodeMap.get(rn.id);
+                if (existing) {
+                    existing.size = rn.size;
+                    existing.group = rn.group;
+                    existing.label = rn.label;
+                    return existing;
+                }
+                return rn;
+            });
+            links = remoteLinks.map(rl => ({ source: rl.source, target: rl.target }));
+            updateViz();
+        }
+
+        function updateViz() {
+            const link = linkGroup.selectAll("line").data(links, d =>
+                (typeof d.source === 'object' ? d.source.id : d.source) + "-" +
+                (typeof d.target === 'object' ? d.target.id : d.target)
+            );
+            link.exit().transition().duration(800).attr("stroke-opacity", 0).remove();
+            const linkEnter = link.enter().append("line").attr("class", "link");
+
+            const nodeContainer = nodeGroup.selectAll("g.node-group").data(nodes, d => d.id);
+            nodeContainer.exit().transition().duration(1200).attr("opacity", 0).remove();
+
+            const nodeEnter = nodeContainer.enter().append("g")
+                .attr("class", "node-group")
+                .attr("opacity", 0)
+                .call(d3.drag()
+                    .on("start", dragstarted)
+                    .on("drag", dragged)
+                    .on("end", dragended));
+
+            nodeEnter.transition().duration(1000).attr("opacity", 1);
+
+            nodeEnter.append("circle")
+                .attr("class", d => d.group === 1 ? 'nucleus-core' : 'node-circle')
+                .attr("r", 0)
+                .attr("stroke", d => d.group === 1 ? "#fff" : "none")
+                .transition().duration(1200).ease(d3.easeElasticOut)
+                .attr("r", d => d.group === 1 ? d.size * 1.8 : d.size);
+
+            nodeEnter.select("circle")
+                .attr("fill", d => {
+                    if (d.group === 1) return "var(--neon-green)";
+                    if (d.group === 2) return "var(--neon-pink)";
+                    return "var(--neon-blue)";
+                });
+
+            nodeEnter.append("text")
+                .attr("class", "node-label")
+                .attr("dx", d => d.size + 15)
+                .attr("dy", ".35em")
+                .text(d => d.label || d.id);
+
+            simulation.nodes(nodes);
+            simulation.force("link").links(links);
+            simulation.alpha(0.4).restart();
+
+            simulation.on("tick", () => {
+                linkEnter.merge(link)
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+
+                nodeEnter.merge(nodeContainer)
+                    .attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+        }
+
+        function dragstarted(event) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            event.subject.fx = event.subject.x;
+            event.subject.fy = event.subject.y;
+        }
+
+        function dragged(event) {
+            event.subject.fx = event.x;
+            event.subject.fy = event.y;
+        }
+
+        function dragended(event) {
+            if (!event.active) simulation.alphaTarget(0);
+            event.subject.fx = null;
+            event.subject.fy = null;
+        }
+
+        setInterval(updateData, 1000);
+        window.addEventListener('resize', () => {
+            svg.attr("width", window.innerWidth).attr("height", window.innerHeight);
+            simulation.force("center", d3.forceCenter(window.innerWidth / 2 + 100, window.innerHeight / 2));
+        });
+    </script>
+</body>
+
+</html>
